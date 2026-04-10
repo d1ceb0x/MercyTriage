@@ -1,0 +1,148 @@
+<!doctype html>
+<html>
+    <head>
+        <meta charset="utf-8" />
+        <title>AI Triage Demo</title>
+
+        <style>
+            body {
+                font-family: Arial, sans-serif;
+                background: #0f172a;
+                color: white;
+                margin: 0;
+                display: flex;
+                height: 100vh;
+                align-items: center;
+                justify-content: center;
+            }
+
+            .card {
+                width: 520px;
+                background: #111827;
+                padding: 24px;
+                border-radius: 16px;
+                box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+            }
+
+            h2 {
+                margin-top: 0;
+                color: #38bdf8;
+            }
+
+            select,
+            button {
+                width: 100%;
+                padding: 10px;
+                margin-top: 10px;
+                border-radius: 8px;
+                border: none;
+            }
+
+            button {
+                background: #22c55e;
+                color: white;
+                font-weight: bold;
+                cursor: pointer;
+            }
+
+            button:hover {
+                background: #16a34a;
+            }
+
+            .box {
+                margin-top: 16px;
+                padding: 12px;
+                background: #1f2937;
+                border-radius: 10px;
+            }
+        </style>
+    </head>
+
+    <body>
+        <div class="card">
+            <h2>AI Voice Triage (Demo)</h2>
+
+            <label>Language</label>
+            <select id="lang">
+                <option>English</option>
+                <option>Hindi</option>
+                <option>Mandarin</option>
+                <option>Spanish</option>
+            </select>
+
+            <button onclick="start()">🎤 Speak Patient Input</button>
+
+            <div class="box">
+                <div><b>Transcript:</b> <span id="text">-</span></div>
+                <div><b>Result:</b> <span id="result">Waiting...</span></div>
+            </div>
+        </div>
+
+        <script>
+            function start() {
+                const SpeechRecognition =
+                    window.SpeechRecognition || window.webkitSpeechRecognition;
+
+                if (!SpeechRecognition) {
+                    alert("Use Chrome for speech demo");
+                    return;
+                }
+
+                const recognition = new SpeechRecognition();
+                recognition.lang = "en-US";
+
+                recognition.start();
+
+                recognition.onresult = async (event) => {
+                    const text = event.results[0][0].transcript;
+
+                    // ✅ transcript ALWAYS shown
+                    document.getElementById("text").innerText = text;
+
+                    const res = await fetch("http://127.0.0.1:8000/voice", {
+                        method: "POST",
+                        headers: {
+                            "Content-Type": "application/json",
+                        },
+                        body: JSON.stringify({ text }),
+                    });
+
+                    const data = await res.json();
+
+                    // STEP FLOW
+                    if (data.status === "next") {
+                        document.getElementById("result").innerText =
+                            "Question: " + data.question;
+
+                        setTimeout(start, 1200);
+                    }
+
+                    // FINAL REPORT (FIXED)
+                    if (data.status === "complete") {
+                        document.getElementById("result").innerHTML = `
+                <b>FINAL REPORT</b><br><br>
+
+                <b>Ticket:</b> ${data.ticket}<br><br>
+
+                <b>Patient Record:</b><br>
+                - Symptom: ${data.record.patient_responses.symptom}<br>
+                - Location: ${data.record.patient_responses.location}<br>
+                - Description: ${data.record.patient_responses.description}<br>
+                - Onset: ${data.record.patient_responses.onset_time}<br>
+                - Other: ${data.record.patient_responses.additional_info}<br><br>
+
+                <b>ETA:</b> ${data.eta}
+            `;
+                    }
+
+                    if (data.status === "repeat") {
+                        document.getElementById("result").innerText =
+                            "Please repeat: " + data.question;
+
+                        setTimeout(start, 1200);
+                    }
+                };
+            }
+        </script>
+    </body>
+</html>
